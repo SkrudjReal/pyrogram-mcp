@@ -4,8 +4,8 @@
 
 Перенести функциональность `telegram-mcp` с Telethon на Kurigram, сохранив
 доступ агента к Telegram через MCP и используя существующий dispyro runtime.
-MCP и Telegram handlers работают в одном процессе и используют один
-подключённый Kurigram `Client`.
+MCP и Telegram handlers работают в одном процессе и используют несколько
+подключённых Kurigram `Client` в одном asyncio loop.
 
 Источники:
 
@@ -29,7 +29,7 @@ core/service         операции Telegram, валидация, пагина
 core/telegram        resolve, serialization, raw catalog
         |
         v
-Kurigram Client <---- dispyro Dispatcher <---- Telegram updates
+Kurigram Clients (one per session) <---- dispyro Dispatchers <---- Telegram updates
         |
         +---- Redis: быстрый кеш и snapshots удаляемых сообщений
         +---- MySQL: долговременные данные и события
@@ -38,8 +38,12 @@ Kurigram Client <---- dispyro Dispatcher <---- Telegram updates
 ### Границы модулей
 
 - `app.py` — lifecycle процесса, общий runtime, режим MCP и graceful shutdown.
-- `core/runtime.py` — типизированный контейнер `Client`, `Dispatcher`, Redis,
-  MySQL и `me`.
+- `core/runtime.py` — типизированный контейнер нескольких `Client`/`Dispatcher`,
+  Redis, MySQL и `me`, с выбором аккаунта по имени сессии.
+- `core/service/sessions.py` — профили Telegram-сессий, metadata и безопасное
+  обнаружение `.session` файлов.
+- `core/tui.py` и `run.py` — curses TUI для создания аккаунта и запуска всех
+  сессий в одном loop; список ограничен пятью строками и прокручивается.
 - `core/mcp/server.py` — FastMCP server и transport.
 - `core/mcp/registry.py` — явная регистрация tool-модулей.
 - `core/mcp/tools/` — MCP-схемы и короткие адаптеры к сервисам.
@@ -61,7 +65,7 @@ Kurigram Client <---- dispyro Dispatcher <---- Telegram updates
 
 На установленном для проверки Kurigram `2.2.26` каталог содержит 837 raw
 функций, 1719 constructible raw types и 374 high-level async Client methods;
-MCP публикует 46 named/discovery tools. Эти числа могут меняться вместе с
+MCP публикует 47 named/discovery tools. Эти числа могут меняться вместе с
 версией Kurigram, каталог строится динамически при запуске.
 
 ### Понятные high-level tools
@@ -120,14 +124,20 @@ types.InputPeerChannel
 
 ## Lifecycle и transport
 
-1. Загрузить настройки по абсолютному пути проекта.
-2. Открыть Redis/MySQL только если они включены конфигурацией.
-3. Запустить один Kurigram client и прогреть peer cache через dialogs.
-4. Создать dispyro Dispatcher, зарегистрировать handlers и MCP registry.
-5. Запустить `stdio` для локального агента или `streamable-http` для общего
+1. `run.py` открывает TUI; пункт запуска недоступен без хотя бы одной
+   авторизованной сессии.
+2. Загрузить настройки по абсолютному пути проекта.
+3. Открыть Redis/MySQL только если они включены конфигурацией.
+4. Последовательно подключить все профили Telegram в одном asyncio loop.
+5. Создать по Dispatcher на клиента, зарегистрировать общие handlers и MCP registry.
+6. Запустить `stdio` для локального агента или `streamable-http` для общего
    процесса под PM2.
-6. На остановке отменить MCP/background tasks, остановить scheduler,
-   dispatcher/client и закрыть pools.
+7. На остановке отменить MCP/background tasks, остановить scheduler,
+   все dispatchers/clients и закрыть pools.
+
+MCP вызывает `list_sessions`, когда нужно выбрать аккаунт. Все named media,
+entity, message, `client_call` и `raw_call` tools принимают `session`; без него
+используется первая сессия как default.
 
 Codex bridge uses a dedicated `CODEX_HOME` for this project. Its native
 rollouts, config and thread history are separate from the user's VS Code

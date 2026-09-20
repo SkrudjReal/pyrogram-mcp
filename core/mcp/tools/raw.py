@@ -42,7 +42,9 @@ def register(mcp: FastMCP) -> None:
         structured_output=True,
     )
     async def raw_call(
-        method: str, params: dict[str, Any] | None = None
+        method: str,
+        params: dict[str, Any] | None = None,
+        session: str | None = None,
     ) -> dict[str, Any]:
         """Invoke any installed pyrogram.raw.functions class through Kurigram.
 
@@ -50,7 +52,10 @@ def register(mcp: FastMCP) -> None:
         resolve a chat peer with {"_": "__resolve_peer__", "value": "@name"}.
         """
         runtime = get_runtime()
-        return await safe("raw_call", lambda: _raw_call(runtime.client, method, params))
+        return await safe(
+            "raw_call",
+            lambda: _raw_call(runtime.resolve(session).client, method, params),
+        )
 
 
 async def _raw_search(

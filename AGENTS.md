@@ -3,8 +3,8 @@
 ## Project goal
 
 `pyrogram-mcp` is a Telegram userbot and MCP server built on Kurigram and
-dispyro. Telegram updates, MCP tools and the Codex bridge share one Kurigram
-client and one asyncio runtime.
+dispyro. Telegram updates, MCP tools and the Codex bridge share multiple
+Kurigram clients in one asyncio runtime.
 
 Read `IMPLEMENTATION_PLAN.md` before changing architecture or adding a new
 MCP surface. Keep the plan and README current when behavior changes.
@@ -12,7 +12,7 @@ MCP surface. Keep the plan and README current when behavior changes.
 ## Architecture boundaries
 
 - `app.py` owns startup, shutdown, the shared runtime and background tasks.
-- `core/runtime.py` is the shared client/dispatcher/database container.
+- `core/runtime.py` is the shared multi-client/dispatcher/database container.
 - `core/handlers/` contains dispyro Telegram update handlers only.
 - `core/mcp/` contains MCP registration and thin tool adapters.
 - `core/service/` contains Telegram business operations without MCP protocol
@@ -29,8 +29,13 @@ the generated Kurigram raw classes into this project.
 
 ## MCP and Telegram rules
 
-- Preserve the single active Kurigram session. Never start a second Telegram
-  polling/client process against the same session file.
+- Run all registered Kurigram sessions in one process and one asyncio loop.
+  Never open the same session file from two clients or processes.
+- Resolve MCP account selection through `Runtime.resolve(session)`. Named and
+  dynamic tools accept an optional `session`; omitted means the default one.
+- `run.py` owns the curses TUI. It can create sessions and starts the service
+  only when at least one authorized session exists. Show at most five sessions
+  at a time and keep the list scrollable.
 - Keep `MCP_TRANSPORT=streamable-http` for the Codex bridge and local MCP URL
   `http://127.0.0.1:8000/mcp` unless configuration explicitly changes it.
 - All Telegram commands must remain owner-only with `filters.me`.

@@ -1,6 +1,6 @@
 import asyncio
 import os
-from typing import Any
+from typing import Any, Iterable
 
 import uvloop
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -15,8 +15,9 @@ from core.func import full_name_getter
 # local imports
 from core.handlers import setup_handlers
 from core.mcp.server import configure_mcp, run_mcp
-from core.runtime import Runtime, clear_runtime, set_runtime
+from core.runtime import Runtime, SessionRuntime, clear_runtime, set_runtime
 from core.service.loop_task import scheduler_tasks
+from core.service.sessions import SessionProfile, existing_profiles, session_path
 from core.service.codex import configure as configure_codex
 from core.service.codex import start as start_codex
 from core.service.codex import stop as stop_codex
@@ -25,24 +26,32 @@ from core.utils.db_api.database import create_mysql_pool, db_setup
 from core.utils.db_api.repo import RequestsRepo
 
 
-async def on_startup(app: Client):
-    me = await app.get_me()
-    logger.info(f"App {full_name_getter(me)} [{me.id}] - PID {os.getpid()} запущено.")
+async def on_startup(sessions: Iterable[SessionRuntime]):
+    for session in sessions:
+        logger.info(
+            "App %s [%s] session=%s - PID %s запущено.",
+            full_name_getter(session.me),
+            session.me.id,
+            session.name,
+            os.getpid(),
+        )
 
 
 async def start_client(
     settings: Settings,
     pool: Pool | None,
     redis: Redis | None,
+    profile: SessionProfile | None = None,
     ses_name: str | None = None,
 ) -> tuple[Client, Dispatcher, Any]:
-    session_name = ses_name or settings.paths.session_name
-    session_path = settings.paths.project_root / "core" / "sessions" / session_name
+    session_name = profile.name if profile else (ses_name or settings.paths.session_name)
+    phone_number = profile.phone_number if profile else settings.app.phone_number
+    path = session_path(settings.paths.project_root, session_name)
     app = Client(
-        str(session_path),
+        str(path),
         settings.app.api_id,
         settings.app.api_hash,
-        phone_number=settings.app.phone_number,
+        phone_number=phone_number,
         parse_mode=enums.ParseMode.HTML,
     )
     await app.start()
@@ -57,8 +66,9 @@ async def start_client(
 async def close_runtime(runtime: Runtime, scheduler: AsyncIOScheduler | None) -> None:
     if scheduler and scheduler.running:
         scheduler.shutdown(wait=False)
-    if runtime.client.is_connected:
-        await runtime.client.stop()
+    for session in runtime.sessions.values():
+        if session.client.is_connected:
+            await session.client.stop()
     if runtime.redis:
         await runtime.redis.aclose()
     if runtime.pool:
@@ -67,8 +77,17 @@ async def close_runtime(runtime: Runtime, scheduler: AsyncIOScheduler | None) ->
     clear_runtime()
 
 
-async def main():
-    settings = get_settings()
+async def main(
+    settings: Settings | None = None,
+    profiles: list[SessionProfile] | None = None,
+):
+    settings = settings or get_settings()
+    profiles = profiles or existing_profiles(settings.paths.project_root)
+    if not profiles:
+        raise RuntimeError(
+            "Нет Telegram-сессий. Запустите `poetry run python run.py` "
+            "и создайте хотя бы одну через пункт 2."
+        )
     configure_codex(settings)
     redis = (
         Redis(host=settings.redis.ip, port=6379, decode_responses=True)
@@ -77,32 +96,41 @@ async def main():
     )
     scheduler = AsyncIOScheduler()
     pool = None
-    app = None
+    started: list[SessionRuntime] = []
     mcp_task = None
     runtime = None
     codex_started = False
     try:
         pool = await create_mysql_pool(settings)
-        app, dp, me = await start_client(settings, pool, redis)
+        for profile in profiles:
+            app, dp, me = await start_client(settings, pool, redis, profile=profile)
+            started.append(
+                SessionRuntime(name=profile.name, client=app, dispatcher=dp, me=me)
+            )
+        default_app = started[0].client
         await db_setup(pool)
         if pool:
-            await scheduler_tasks(pool, app, scheduler)
-        await setup_handlers({"app": app, "dp": dp})
+            await scheduler_tasks(pool, default_app, scheduler)
+        await setup_handlers(
+            {
+                session.name: (session.client, session.dispatcher)
+                for session in started
+            }
+        )
         runtime = Runtime(
-            client=app,
-            dispatcher=dp,
-            me=me,
+            sessions={session.name: session for session in started},
             redis=redis,
             pool=pool,
             repo=RequestsRepo(),
             allowed_roots=settings.paths.media_roots,
+            default_session=started[0].name,
         )
         set_runtime(runtime)
         configure_mcp(settings.mcp.host, settings.mcp.port)
         mcp_task = asyncio.create_task(run_mcp(settings.mcp.transport))
         await start_codex()
         codex_started = True
-        await on_startup(app)
+        await on_startup(started)
         scheduler.start()
         await idle()
     finally:
@@ -114,8 +142,9 @@ async def main():
         if runtime:
             await close_runtime(runtime, scheduler)
         else:
-            if app and app.is_connected:
-                await app.stop()
+            for session in started:
+                if session.client.is_connected:
+                    await session.client.stop()
             if redis:
                 await redis.aclose()
             if pool:

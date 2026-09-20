@@ -4,6 +4,7 @@ from pyrogram import Client, enums
 from pyrogram.types import Message
 
 from core.service import codex
+from core.runtime import get_runtime
 from core.settings import logger
 from core.telegram.formatting import markdown_to_telegram_html, telegram_html_chunks
 
@@ -47,6 +48,13 @@ async def ask_codex(app: Client, msg: Message) -> None:
         parse_mode=enums.ParseMode.HTML,
     )
     try:
+        session_name = get_runtime().name_for(app)
+        if session_name:
+            prompt = (
+                f"Контекст Telegram: запрос пришёл от сессии `{session_name}`. "
+                "Для действий этого запроса предпочитай MCP-параметр "
+                f"session={session_name!r}.\n\n{prompt}"
+            )
         result = await codex.ask(prompt)
     except codex.CodexBusy as exc:
         await _finish(status, msg, str(exc))

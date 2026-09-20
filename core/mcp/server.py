@@ -5,8 +5,11 @@ from mcp.server.fastmcp import FastMCP
 mcp = FastMCP(
     "pyrogram-mcp",
     instructions=(
-        "Telegram userbot tools backed by one Kurigram client. Use high-level tools "
-        "for common operations; use raw_search and raw_describe before raw_call."
+        "Telegram tools backed by multiple Kurigram clients in one asyncio loop. "
+        "Call list_sessions first when account choice matters; pass its session name "
+        "to high-level, client_call, media and raw_call tools. Without session, the "
+        "default account is used. Prefer high-level tools; use raw_search and "
+        "raw_describe before raw_call."
     ),
 )
 

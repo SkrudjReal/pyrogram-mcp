@@ -43,7 +43,9 @@ def register(mcp: FastMCP) -> None:
         structured_output=True,
     )
     async def client_call(
-        method: str, params: dict[str, Any] | None = None
+        method: str,
+        params: dict[str, Any] | None = None,
+        session: str | None = None,
     ) -> dict[str, Any]:
         """Call an available high-level async Kurigram method after client_describe.
 
@@ -54,7 +56,7 @@ def register(mcp: FastMCP) -> None:
         """
         return await safe(
             "client_call",
-            lambda: _call(get_runtime().client, method, params),
+            lambda: _call(get_runtime().resolve(session).client, method, params),
         )
 
 
