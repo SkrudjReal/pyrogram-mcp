@@ -26,7 +26,7 @@
 - 🛠️ **Dual-Layer MCP Tooling**:
   - **High-Level Tools**: Clean abstractions for managing chats, reading message history, sending media, search, contacts, and moderation.
   - **Dynamic Reflection**: Runtime introspection into installed Kurigram MTProto methods (`raw_search`, `raw_describe`, `raw_call`) and high-level client methods (`client_search`, `client_describe`, `client_call`).
-- 🤖 **Persistent Codex App-Server Bridge**: Issue commands directly inside Telegram using `ам <запрос>` to trigger a long-running, stateful OpenAI Codex session powered by `gpt-5.6-luna`.
+- 🤖 **Persistent Codex App-Server Bridge**: Issue commands directly inside Telegram using `ам <prompt>` to trigger a long-running, stateful OpenAI Codex session powered by `gpt-5.6-luna`.
 - 🌐 **Flexible MCP Transports**: Supports **Streamable HTTP** (`http://127.0.0.1:8000/mcp`) for long-lived daemon connections and **stdio** for direct process execution.
 - 🛡️ **Owner-Only Security**: All Telegram commands enforce strict `filters.me` checks; MCP filesystem access is sandboxed via configurable `MEDIA_ROOTS`.
 
@@ -122,9 +122,9 @@ poetry run python3 run.py
 
 The TUI offers:
 
-1. **Запустить** — starts every saved Telegram session in one asyncio loop;
+1. **Запустить** (“Start”) — starts every saved Telegram session in one asyncio loop;
    this option is disabled until at least one session exists.
-2. **Создать сессию Telegram** — asks for a session name, phone, Telegram code
+2. **Создать сессию Telegram** (“Create a Telegram session”) — asks for a session name, phone, Telegram code
    and optional 2FA password.
 
 The session list at the bottom shows five accounts at a time. Use `↑/↓` or
@@ -207,8 +207,8 @@ while a request runs, another `ам` reports that the previous request is busy.
 | `.модель [model-slug]` | Switches active Codex model | `.модель gpt-5.6-sol` |
 | `.мышление` / `/reasoning` | Shows current model and active reasoning effort | `.мышление` |
 | `.скорость` | Displays current Codex service tier | `.скорость` |
-| `.скорость [normal\|fast]` | Switches service tier (`обычно`, `быстро`, `1.5x`) | `.скорость fast` |
-| `ам [запрос]` | Sends prompt to persistent Codex agent | `ам Покажи последние 20 сообщений из чата [chat_id]` |
+| `.скорость [normal\|fast]` | Switches service tier (`обычно` = normal, `быстро` = fast, `1.5x`) | `.скорость fast` |
+| `ам [prompt]` | Sends prompt to persistent Codex agent | `ам Show the last 20 messages from chat [chat_id]` |
 
 For complete usage guides and command behavior, see [`COMMANDS.md`](COMMANDS.md).
 Codex response rules and Telegram HTML formatting live in
