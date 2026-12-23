@@ -281,7 +281,7 @@ poetry run python3 -c 'from core.mcp.server import mcp; print(f"Registered MCP t
 
 ## 📄 License
 
-Distributed under the terms appropriate for your deployment. Refer to the repository license or contact the maintainers before redistribution.
+This project is licensed under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE).
 
 [FastMCP]: https://gofastmcp.com/
 [Kurigram]: https://github.com/kurigram-org/kurigram
